@@ -28,6 +28,7 @@ public Plugin myinfo =
 	url         = "https://github.com/L0jk4/ClientClockCorrection/tree/bits"
 };
 
+#define GAMEDATA_FILE   "ClientClockCorrection.games"
 public void OnPluginStart()
 {
 	g_hCvarClockCorrection = FindConVar("sv_clockcorrection_msecs");
@@ -36,53 +37,12 @@ public void OnPluginStart()
 
 	g_hClockCorrection = RegClientCookie("clock_correction", "Per-player clock correction value", CookieAccess_Private);
 
-	GameData hGameData = new GameData("ClientClockCorrection.games");
-	if (hGameData == null)
-		SetFailState("Could not load gamedata \"%s\"", "ClientClockCorrection.games");
+	GameData gd = new GameData(GAMEDATA_FILE);
+	if (gd == null) { delete gd; SetFailState("Failed to load gamedata file: %s", GAMEDATA_FILE); }
 
-	Address gpGlobals = hGameData.GetMemSig("gpGlobals");
-	if (gpGlobals == Address_Null)
-	{
-		delete hGameData;
-		SetFailState("Failed to get gpGlobals address");
-	}
-	int jump_nBytes = hGameData.GetOffset("gpGlobals signature jump numbytes");
-	if (jump_nBytes == -1)
-	{
-		delete hGameData;
-		SetFailState("Failed to get gpGlobals::tickcount offset");
-	}
-
-	gpGlobals = LoadFromAddress(LoadFromAddress(gpGlobals + view_as<Address>(jump_nBytes), NumberType_Int32), NumberType_Int32);
-
-	int simTicksThisFrame_offset = hGameData.GetOffset("gpGlobals::simTicksThisFrame");
-	if (simTicksThisFrame_offset == -1)
-	{
-		delete hGameData;
-		SetFailState("Failed to get gpGlobals::simTicksThisFrame offset");
-	}
-	gpGlobals_simTicksThisFrame = gpGlobals + view_as<Address>(simTicksThisFrame_offset);
-
-	int tickcount = LoadFromAddress(gpGlobals + view_as<Address>(24), NumberType_Int32);
-	
-	// void CBasePlayer::AdjustPlayerTimeBase( int simulation_ticks )
-	g_hDetourAdjustPlayerTimeBase = new DynamicDetour(Address_Null, CallConv_THISCALL, ReturnType_Void, ThisPointer_CBaseEntity);
-	if (g_hDetourAdjustPlayerTimeBase == null ||
-	    !g_hDetourAdjustPlayerTimeBase.SetFromConf(hGameData, SDKConf_Signature, "CBasePlayer::AdjustPlayerTimeBase"))
-	{
-		delete hGameData;
-		SetFailState("Failed to find signature for CBasePlayer::AdjustPlayerTimeBase");
-	}
-
-	g_hDetourAdjustPlayerTimeBase.AddParam(HookParamType_Int); // int simulation_ticks
-
-	if (!g_hDetourAdjustPlayerTimeBase.Enable(Hook_Pre, Detour_AdjustPlayerTimeBase))
-	{
-		delete hGameData;
-		SetFailState("Failed to enable detour for CBasePlayer::AdjustPlayerTimeBase");
-	}
-
-	delete hGameData;
+	Initialize_gpGlobals_simTicksThisFrame(gd);
+	CreateDetour_AdjustPlayerTimeBase(gd);
+	delete gd;
 
 	for (int i = 1; i <= MaxClients; i++)
 	{
@@ -232,4 +192,48 @@ int GetPartner(int client)
 		return Timer_GetPartner(client);
 	}
 	return 0;
+}
+
+void Initialize_gpGlobals_simTicksThisFrame(GameData gd)
+{
+	// To check gpGlobals for correctness
+	Address addr_gpGlobals_tickcount = gd.GetAddress("gpGlobals::tickcount");
+	if (addr_gpGlobals_tickcount == Address_Null)
+	{
+		delete gd;
+		SetFailState("Failed to get gpGlobals::tickcount address");
+	}
+	int gpGlobals_tickcount = LoadFromAddress(addr_gpGlobals_tickcount, NumberType_Int32);
+	if (gpGlobals_tickcount != GetGameTickCount())
+	{
+		delete gd;
+		SetFailState("gpGlobals_tickcount != GetGameTickCount() | wrong gpGlobals::tickcount address");
+	}
+
+	gpGlobals_simTicksThisFrame = gd.GetAddress("gpGlobals::simTicksThisFrame");
+	if (gpGlobals_simTicksThisFrame == Address_Null)
+	{
+		delete gd;
+		SetFailState("Failed to get gpGlobals::simTicksThisFrame address");
+	}
+}
+
+void CreateDetour_AdjustPlayerTimeBase(GameData gd)
+{
+	// void CBasePlayer::AdjustPlayerTimeBase( int simulation_ticks )
+	g_hDetourAdjustPlayerTimeBase = new DynamicDetour(Address_Null, CallConv_THISCALL, ReturnType_Void, ThisPointer_CBaseEntity);
+	if (g_hDetourAdjustPlayerTimeBase == null ||
+	    !g_hDetourAdjustPlayerTimeBase.SetFromConf(gd, SDKConf_Signature, "CBasePlayer::AdjustPlayerTimeBase"))
+	{
+		delete gd;
+		SetFailState("Failed to find signature for CBasePlayer::AdjustPlayerTimeBase");
+	}
+
+	g_hDetourAdjustPlayerTimeBase.AddParam(HookParamType_Int); // int simulation_ticks
+
+	if (!g_hDetourAdjustPlayerTimeBase.Enable(Hook_Pre, Detour_AdjustPlayerTimeBase))
+	{
+		delete gd;
+		SetFailState("Failed to enable detour for CBasePlayer::AdjustPlayerTimeBase");
+	}
 }
