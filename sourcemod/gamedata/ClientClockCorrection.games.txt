@@ -40,10 +40,11 @@
 
         "Signatures"
         {
+            // through ConVar sv_clockcorrection_msecs
             "CBasePlayer::AdjustPlayerTimeBase"
             {
                 "library"  "server"
-                "windows"  "\x55\x8B\xEC\x83\xEC\x10\x56\x57\x8B\x7D\x08\x8B\xF1\x89"
+                "windows"  "\x55\x8B\xEC\x83\xEC\x18\x8B\x55\x08\x56"
                 "linux"    "@_ZN11CBasePlayer20AdjustPlayerTimeBaseEi"
             }
 
@@ -51,7 +52,7 @@
             "gpGlobals"
             {
                 "library"  "server"
-                "windows"  "\x8B\x0D\x2A\x2A\x2A\x2A\x8D\x86\x14\x0F\x00\x00\x83\x79\x14\x01"
+                "windows"  "\x8B\x3D\x2A\x2A\x2A\x2A\x8D\x8E\x14\x0F\x00\x00"
                 "linux"    "@gpGlobals"
             }
         }

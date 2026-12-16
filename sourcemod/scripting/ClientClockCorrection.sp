@@ -6,14 +6,6 @@
 #include <dhooks>
 #include <clientprefs>
 
-Handle g_hClockCorrection = null;
-DynamicDetour g_hDetourAdjustPlayerTimeBase;
-Address gpGlobals_simTicksThisFrame;
-
-float g_flClockCorrection[MAXPLAYERS + 1]; 
-int   g_ticksClockCorrection[MAXPLAYERS + 1];
-bool g_debugClockCorrection[MAXPLAYERS + 1]; 
-
 public Plugin myinfo =
 {
 	name        = "Per-client clock correction",
@@ -23,8 +15,17 @@ public Plugin myinfo =
 	url         = "https://github.com/L0jk4/ClientClockCorrection"
 };
 
+Handle g_hClockCorrection = null;
+DynamicDetour g_hDetourAdjustPlayerTimeBase;
+Address gpGlobals_simTicksThisFrame;
+
+float g_flClockCorrection[MAXPLAYERS + 1]; 
+int   g_ticksClockCorrection[MAXPLAYERS + 1];
+bool g_debugClockCorrection[MAXPLAYERS + 1]; 
+
 #define DEFAULT_CLOCKCORRECTION 20.0
 
+#define GAMEDATA_FILE   "ClientClockCorrection.games"
 public void OnPluginStart()
 {
 	initializeArrays();
@@ -35,14 +36,12 @@ public void OnPluginStart()
 			OnClientCookiesCached(i);
 	}
 
-	GameData hGameData = new GameData("ClientClockCorrection.games");
-	if (hGameData == null)
-		SetFailState("Could not load gamedata \"%s\"", "ClientClockCorrection.games");
+	GameData gd = new GameData(GAMEDATA_FILE);
+	if (gd == null) { delete gd; SetFailState("Failed to load gamedata file: %s", GAMEDATA_FILE); }
 
-	Initialize_gpGlobals_simTicksThisFrame(hGameData);
-	CreateDetour_AdjustPlayerTimeBase(hGameData);
-
-	delete hGameData;
+	Initialize_gpGlobals_simTicksThisFrame(gd);
+	CreateDetour_AdjustPlayerTimeBase(gd);
+	delete gd;
 
 	RegConsoleCmd("sm_clockcorrection", Cmd_SetClockCorrection, 	"sm_clockcorrection <value> - Sets a client's individual clock correction msecs value");
 	RegConsoleCmd("sm_ccr", 			Cmd_SetClockCorrection,		"sm_clockcorrection <value> - Sets a client's individual clock correction msecs value");
